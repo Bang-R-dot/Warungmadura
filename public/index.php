@@ -2,22 +2,31 @@
 require_once dirname(__DIR__) . '/config/config.php';
 require_login();
 
-$barangList = $pdo->query('SELECT id, kode, nama, harga, stok FROM barang ORDER BY nama ASC')->fetchAll();$barangMap = [];
-foreach ($barangList as $b) {$barangMap[(int)$b['id']] =$b;
+$barangList = $pdo->query(
+    'SELECT id, kode, nama, harga, stok
+     FROM barang
+     WHERE is_active = 1
+     ORDER BY nama ASC'
+)->fetchAll();
+
+$barangMap = [];
+foreach ($barangList as $b) {
+    $barangMap[(int)$b['id']] = $b;
 }
 
-$cart =$_SESSION['cart'] ?? [];
-foreach ($cart as $bid =>$qty) {
+$cart = $_SESSION['cart'] ?? [];
+foreach ($cart as $bid => $qty) {
     if (!isset($barangMap[(int)$bid])) {
         unset($_SESSION['cart'][$bid]);
     }
 }
-$cart = $_SESSION['cart'] ?? [];$totalKeranjang = 0;
+$cart = $_SESSION['cart'] ?? [];
+$totalKeranjang = 0;
 
-$flashOk =$_SESSION['flash_ok'] ?? null;
-$flashErr =$_SESSION['flash_error'] ?? null;
-$autoPrintNota =$_SESSION['auto_print_nota'] ?? null;
-unset($_SESSION['flash_ok'], $_SESSION['flash_error'],$_SESSION['auto_print_nota']);
+$flashOk = $_SESSION['flash_ok'] ?? null;
+$flashErr = $_SESSION['flash_error'] ?? null;
+$autoPrintNota = $_SESSION['auto_print_nota'] ?? null;
+unset($_SESSION['flash_ok'], $_SESSION['flash_error'], $_SESSION['auto_print_nota']);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -25,7 +34,7 @@ unset($_SESSION['flash_ok'], $_SESSION['flash_error'],$_SESSION['auto_print_nota
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Kasir - Warung Madura</title>
-  <link rel="stylesheet" href="../assets/style.css">
+  <link rel="stylesheet" href="../assets/style.css?v=<?= time() ?>">
 </head>
 <body>
 <div class="app-shell">
@@ -71,9 +80,9 @@ unset($_SESSION['flash_ok'], $_SESSION['flash_error'],$_SESSION['auto_print_nota
           <input type="hidden" name="aksi" value="add">
           <select name="barang_id" id="select-barang" required autofocus>
             <option value="">-- Pilih barang --</option>
-            <?php foreach ($barangList as$b): ?>
+            <?php foreach ($barangList as $b): ?>
               <option value="<?= (int)$b['id'] ?>">
-                <?= htmlspecialchars($b['kode'] . ' - ' .$b['nama']) ?> (Stok: <?= (int)$b['stok'] ?>, Rp <?= number_format((int)$b['harga'], 0, ',', '.') ?>)
+                <?= htmlspecialchars($b['kode'] . ' - ' . $b['nama']) ?> (Stok: <?= (int)$b['stok'] ?>, Rp <?= number_format((int)$b['harga'], 0, ',', '.') ?>)
               </option>
             <?php endforeach; ?>
           </select>
@@ -89,9 +98,9 @@ unset($_SESSION['flash_ok'], $_SESSION['flash_error'],$_SESSION['auto_print_nota
             <?php if (!$cart): ?>
               <tr><td colspan="5" class="muted" style="text-align:center;">Keranjang masih kosong.</td></tr>
             <?php else: ?>
-              <?php foreach ($cart as $bid =>$qty): ?>
+              <?php foreach ($cart as $bid => $qty): ?>
                 <?php $bid = (int)$bid; if (!isset($barangMap[$bid])) continue; ?>
-                <?php $item =$barangMap[$bid];$sub = (int)$item['harga'] * (int)$qty; $totalKeranjang +=$sub; ?>
+                <?php $item = $barangMap[$bid]; $sub = (int)$item['harga'] * (int)$qty; $totalKeranjang += $sub; ?>
                 <tr>
                   <td><?= htmlspecialchars($item['nama']) ?></td>
                   <td>Rp <?= number_format((int)$item['harga'], 0, ',', '.') ?></td>
@@ -190,3 +199,4 @@ unset($_SESSION['flash_ok'], $_SESSION['flash_error'],$_SESSION['auto_print_nota
   <?php endif; ?>
 </script>
 </body>
+</html>

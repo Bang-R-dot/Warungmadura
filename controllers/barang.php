@@ -40,18 +40,22 @@ try {
             exit;
         }
 
-        $cek = $pdo->prepare('SELECT id, nama FROM barang WHERE kode = :kode LIMIT 1');
+        $cek = $pdo->prepare('SELECT id, nama, is_active FROM barang WHERE kode = :kode LIMIT 1');
         $cek->execute(['kode' => $kode]);
         $ada = $cek->fetch();
         if ($ada) {
-            $_SESSION['flash_error'] = "Kode barang '$kode' sudah dipakai oleh '" . $ada['nama'] . "'. Gunakan kode lain!";
+            if ((int)$ada['is_active'] === 0) {
+                $_SESSION['flash_error'] = "Kode barang '$kode' ada di arsip nonaktif ('" . $ada['nama'] . "'). Aktifkan kembali atau gunakan kode lain.";
+            } else {
+                $_SESSION['flash_error'] = "Kode barang '$kode' sudah dipakai oleh '" . $ada['nama'] . "'. Gunakan kode lain!";
+            }
             header('Location: ../public/inventaris.php');
             exit;
         }
 
         $stmt = $pdo->prepare(
-            'INSERT INTO barang (kode, nama, harga, stok)
-             VALUES (:kode, :nama, :harga, :stok)'
+            'INSERT INTO barang (kode, nama, harga, stok, is_active, deleted_at)
+             VALUES (:kode, :nama, :harga, :stok, 1, NULL)'
         );
         $stmt->execute([
             'kode'  => $kode,
@@ -75,6 +79,19 @@ try {
             exit;
         }
 
+        if ($mode === 'restore') {
+            $stmt = $pdo->prepare(
+                'UPDATE barang
+                 SET is_active = 1, deleted_at = NULL
+                 WHERE id = :id'
+            );
+            $stmt->execute(['id' => $id]);
+
+            $_SESSION['flash_ok'] = 'Barang berhasil diaktifkan kembali.';
+            header('Location: ../public/inventaris.php');
+            exit;
+        }
+
         if ($mode === 'restock') {
             $tambahStok = $parseInt($_POST['tambah_stok'] ?? null);
             if ($tambahStok === null || $tambahStok <= 0) {
@@ -86,7 +103,7 @@ try {
             $stmt = $pdo->prepare(
                 'UPDATE barang
                  SET stok = stok + :add_stok
-                 WHERE id = :id'
+                 WHERE id = :id AND is_active = 1'
             );
             $stmt->execute([
                 'add_stok' => $tambahStok,
@@ -150,18 +167,15 @@ try {
             exit;
         }
 
-        $cekDet = $pdo->prepare('SELECT COUNT(*) FROM detail_transaksi WHERE barang_id = :id');
-        $cekDet->execute(['id' => $id]);
-        if ((int)$cekDet->fetchColumn() > 0) {
-            $_SESSION['flash_error'] = 'Barang ini sudah pernah dipakai di transaksi, jadi tidak bisa dihapus permanen demi menjaga riwayat struk.';
-            header('Location: ../public/inventaris.php');
-            exit;
-        }
-
-        $stmt = $pdo->prepare('DELETE FROM barang WHERE id = :id');
+        // Soft delete: sembunyikan dari daftar aktif & kasir tanpa menghapus riwayat transaksi
+        $stmt = $pdo->prepare(
+            'UPDATE barang
+             SET is_active = 0, deleted_at = NOW()
+             WHERE id = :id'
+        );
         $stmt->execute(['id' => $id]);
 
-        $_SESSION['flash_ok'] = 'Barang berhasil dihapus.';
+        $_SESSION['flash_ok'] = 'Barang berhasil dinonaktifkan (soft delete). Riwayat transaksi tetap aman.';
         header('Location: ../public/inventaris.php');
         exit;
     }

@@ -2,7 +2,13 @@
 require_once dirname(__DIR__) . '/config/config.php';
 require_login();
 
-$barangList = $pdo->query('SELECT id, kode, nama, harga, stok FROM barang ORDER BY kode ASC')->fetchAll();
+$barangList = $pdo->query(
+    'SELECT id, kode, nama, harga, stok
+     FROM barang
+     WHERE is_active = 1
+     ORDER BY kode ASC'
+)->fetchAll();
+
 $flashOk = $_SESSION['flash_ok'] ?? null;
 $flashErr = $_SESSION['flash_error'] ?? null;
 unset($_SESSION['flash_ok'], $_SESSION['flash_error']);
@@ -106,7 +112,7 @@ unset($_SESSION['flash_ok'], $_SESSION['flash_error']);
                   </form>
                 </td>
                 <td>
-                  <form action="../controllers/barang.php" method="post" class="inline-form" onsubmit="return confirm('Hapus barang ini?');">
+                  <form action="../controllers/barang.php" method="post" class="inline-form" onsubmit="return confirm('Nonaktifkan barang ini? Riwayat transaksi tetap aman.');">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
                     <input type="hidden" name="_method" value="DELETE">
                     <input type="hidden" name="id" value="<?= (int)$b['id'] ?>">
