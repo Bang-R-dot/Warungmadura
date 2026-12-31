@@ -1,44 +1,51 @@
-# Warung Madura
+# Warung Madura POS
 
-Aplikasi web kasir dan manajemen inventaris berbasis PHP Native (PDO) dan MySQL/MariaDB untuk operasional Warung Madura.
+Aplikasi web kasir (Point of Sale) dan manajemen inventaris untuk operasional Warung Madura. Dibangun dengan PHP Native (PDO), MySQL/MariaDB, serta HTML, CSS, dan JavaScript tanpa framework.
+
+- **Repo:** https://github.com/Bang-R-dot/Warungmadura
+- **Demo Live:** http://warungmadura-rafan.infinityfree.me/public/login.php
+
+## Tim Pengembang
+
+- **Rafan Izyan Maaz** (`Bang-R-dot`)
+- **Zahid Ahnaful** (`Zahid2203`)
+- **Farhan Septian** (`Ebes-parley's`)
 
 ## Fitur Utama
 
-- **Kasir (`public/index.php`)**: Kelola keranjang berbasis session, pilihan metode bayar **Cash** atau **QRIS** (radio button), proses checkout atomik (`BEGIN` / `COMMIT` / `ROLLBACK`), serta pembukaan otomatis halaman struk setelah transaksi berhasil.
-- **Shortcut Keyboard Kasir**: Tekan **Spasi** untuk menambah barang ke keranjang dan **Enter** untuk menyelesaikan pembayaran.
-- **Inventaris (`public/inventaris.php`)**:
-  - Tambah barang dengan validasi kode tepat 3 angka (`001`–`999`) dan penolakan kode duplikat.
-  - **Update** data barang (kode 3 angka, nama, harga format Rupiah, dan stok langsung untuk naik/turun).
-  - **Restock** penambahan stok terpisah (`+stok`).
-  - Proteksi foreign key agar barang yang sudah tercatat di `detail_transaksi` tidak dihapus permanen.
-- **Pegawai (`public/pegawai.php`)**: Login multi-akun serta tambah, ubah, dan hapus akun kasir/admin (kredensial awal contoh: `Sugeng` / `1234`).
-- **Riwayat & Struk (`public/riwayat.php`, `public/struk.php`)**: Rekap nota transaksi, tampilan struk bersih tanpa auto-trigger `Ctrl+P`, tombol **Cetak Ulang**, dan tombol merah **Kembali ke Kasir** untuk memuat ulang halaman kasir.
-- **UI & Keamanan Dasar**: Tema merah-hitam-putih dengan watermark logo, notifikasi sukses hijau berlogo centang (`✓`), proteksi CSRF token, dan query terparameter PDO.
+- **Autentikasi Pegawai (`public/login.php`):** Login berbasis session dan proteksi halaman internal; pengunjung yang belum login otomatis diarahkan ke halaman login.
+- **Kasir / Transaksi (`public/index.php`):** Keranjang belanja berbasis session, pilihan metode bayar **Cash** atau **QRIS**, dan pengalihan otomatis ke halaman cetak struk (`public/struk.php`).
+- **Inventaris & CRUD Barang (`public/inventaris.php`):** Tambah barang baru, edit/restok stok barang, dan pemisahan tab **Barang Aktif** / **Barang Nonaktif**.
+- **Soft Delete & Restore:** Menghapus barang tidak menghapus baris di database (`is_active = 0`, `deleted_at = NOW()`), sehingga riwayat transaksi lama tetap aman. Barang nonaktif bisa diaktifkan kembali lewat tombol **Restore**.
+- **Widget Kurs Publik (`config/widget_api.php`):** Mengambil kurs USD/IDR dari Frankfurter API memakai cURL dengan batas timeout pendek, dibungkus `try/catch`, dan memiliki fallback lokal jika API eksternal sedang lambat atau diblokir hosting.
+- **Riwayat Transaksi (`public/riwayat.php`) & Pegawai (`public/pegawai.php`):** Pemantauan transaksi sebelumnya dan pengelolaan data akun pegawai.
+- **Keamanan Dasar:** Kredensial database disimpan di `.env` (masuk `.gitignore`), query memakai PDO prepared statement, mutasi data memakai metode `POST` dengan token CSRF dan pola PRG (Post/Redirect/Get), serta output di-escape dengan `htmlspecialchars`.
 
-## Struktur Folder
+## Struktur Proyek
 
 ```text
 tugas-pemweb/
 ├── assets/
 │   ├── app.js
+│   ├── jaali-bg.jpg
 │   ├── style.css
 │   └── warung-madura-logo.png
 ├── config/
-│   ├── config.php
-│   └── config.php.bak
+│   ├── config.php          # Koneksi PDO & pembacaan .env
+│   └── widget_api.php      # Helper CSRF fallback & widget Frankfurter API
 ├── controllers/
-│   ├── auth.php
-│   ├── barang.php
-│   ├── pegawai.php
-│   └── transaksi.php
+│   ├── auth.php            # Proses login & logout
+│   ├── barang.php          # CREATE, UPDATE, RESTOCK, DELETE (soft delete), RESTORE
+│   ├── pegawai.php         # CRUD akun pegawai
+│   └── transaksi.php       # Proses checkout & penyimpanan transaksi
 ├── public/
-│   ├── index.php
-│   ├── inventaris.php
-│   ├── login.php
-│   ├── pegawai.php
-│   ├── riwayat.php
-│   └── struk.php
-├── .env.example
-├── .gitignore
-├── database.sql
+│   ├── index.php           # Halaman Kasir
+│   ├── inventaris.php      # Halaman Inventaris (aktif/nonaktif, restore, widget API)
+│   ├── login.php           # Halaman Login pegawai
+│   ├── pegawai.php         # Halaman Data Pegawai
+│   ├── riwayat.php         # Halaman Riwayat Transaksi
+│   └── struk.php           # Halaman Cetak Struk
+├── .env.example            # Contoh konfigurasi environment
+├── .gitignore              # Mengecualikan .env dan file sensitif lain
+├── database.sql            # Skema database MySQL/MariaDB
 └── README.md
