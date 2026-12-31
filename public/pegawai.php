@@ -98,7 +98,7 @@ $pageTitle = 'Kelola Pegawai';
                     <button type="submit" class="btn btn-sm btn-danger">Hapus</button>
                   </form>
                 </td>
-              </tr>
+              </tr>   
             <?php endforeach; ?>
           </tbody>
         </table>
