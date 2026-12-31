@@ -1,32 +1,40 @@
 <?php
-require_once dirname(__DIR__) . '/config/config.php';
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config/config.php';
 require_login();
 
-$barangList = $pdo->query(
+if (isset($_GET['clear'])) {
+    unset($_SESSION['flash_ok'], $_SESSION['flash_success'], $_SESSION['flash_error']);
+    header('Location: index.php');
+    exit;
+}
+
+$stmt = $pdo->query(
     'SELECT id, kode, nama, harga, stok
      FROM barang
-     WHERE is_active = 1
-     ORDER BY nama ASC'
-)->fetchAll();
-
-$barangMap = [];
-foreach ($barangList as $b) {
-    $barangMap[(int)$b['id']] = $b;
-}
+     WHERE is_active = 1 AND deleted_at IS NULL AND stok > 0
+     ORDER BY kode ASC, nama ASC'
+);
+$barangList = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 $cart = $_SESSION['cart'] ?? [];
-foreach ($cart as $bid => $qty) {
-    if (!isset($barangMap[(int)$bid])) {
-        unset($_SESSION['cart'][$bid]);
-    }
+$totalBelanja = 0;
+foreach ($cart as $row) {
+    $harga = (float)($row['harga'] ?? 0);
+    $qty   = (int)($row['qty'] ?? 0);
+    $totalBelanja += ($harga * $qty);
 }
-$cart = $_SESSION['cart'] ?? [];
-$totalKeranjang = 0;
 
-$flashOk = $_SESSION['flash_ok'] ?? null;
+$flashOk  = $_SESSION['flash_ok'] ?? $_SESSION['flash_success'] ?? null;
 $flashErr = $_SESSION['flash_error'] ?? null;
-$autoPrintNota = $_SESSION['auto_print_nota'] ?? null;
-unset($_SESSION['flash_ok'], $_SESSION['flash_error'], $_SESSION['auto_print_nota']);
+unset($_SESSION['flash_ok'], $_SESSION['flash_success'], $_SESSION['flash_error']);
+
+$token = csrf_token();
+
+$activeUser = $_SESSION['user'] ?? [];
+$activeName = (string)($activeUser['nama_lengkap'] ?? $activeUser['username'] ?? 'Kasir');
+$activeRole = is_admin() ? 'Admin' : 'Kasir';
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -35,6 +43,173 @@ unset($_SESSION['flash_ok'], $_SESSION['flash_error'], $_SESSION['auto_print_not
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Kasir - Warung Madura</title>
   <link rel="stylesheet" href="../assets/style.css?v=<?= time() ?>">
+  <style>
+    .topbar {
+      background: transparent !important;
+      border-bottom: none !important;
+      padding-top: 14px;
+      padding-bottom: 6px;
+    }
+    .topbar-title-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 8px 20px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.24);
+      border: 1px solid rgba(11, 17, 30, 0.25);
+      backdrop-filter: blur(8px);
+      color: var(--black);
+      font-weight: 700;
+      letter-spacing: .01em;
+    }
+    .topbar .btn-logout-pill {
+      background: var(--red);
+      color: var(--white);
+      border: 1px solid rgba(11, 17, 30, 0.25);
+      border-radius: 999px;
+      padding: 8px 18px;
+      font-weight: 700;
+    }
+    .topbar .btn-logout-pill:hover {
+      background: var(--red-dark);
+    }
+
+    .content .card {
+      background: transparent;
+      border-color: rgba(11, 17, 30, 0.25);
+      border-radius: 24px;
+    }
+    .content .alert {
+      border-radius: 999px;
+      padding: 12px 20px;
+      box-shadow: 0 8px 20px rgba(11, 17, 30, .08);
+    }
+    .content .btn {
+      border-radius: 999px;
+      padding-left: 18px;
+      padding-right: 18px;
+    }
+    .content .btn-sm {
+      padding: 6px 14px;
+    }
+    .content input,
+    .content select {
+      background: rgba(255, 255, 255, 0.78);
+      border-color: rgba(11, 17, 30, 0.25);
+      border-radius: 999px;
+      padding: 9px 16px;
+    }
+
+    .kasir-add-grid {
+      display: grid;
+      grid-template-columns: 1.8fr 140px 220px;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .kasir-table {
+      border-collapse: separate !important;
+      border-spacing: 0 8px !important;
+      margin-top: 4px !important;
+    }
+    .kasir-table thead th {
+      background: var(--black);
+      color: var(--white);
+      white-space: nowrap;
+      font-size: 13px;
+      letter-spacing: .01em;
+      padding: 11px 16px;
+      border-bottom: none;
+    }
+    .kasir-table thead th:first-child {
+      border-top-left-radius: 999px;
+      border-bottom-left-radius: 999px;
+      padding-left: 20px;
+    }
+    .kasir-table thead th:last-child {
+      border-top-right-radius: 999px;
+      border-bottom-right-radius: 999px;
+      padding-right: 20px;
+    }
+    .kasir-table tbody tr {
+      background: transparent;
+    }
+    .kasir-table tbody td {
+      vertical-align: middle;
+      background: transparent;
+      border-top: 1px solid rgba(11, 17, 30, 0.22);
+      border-bottom: 1px solid rgba(11, 17, 30, 0.22);
+      padding: 11px 16px;
+    }
+    .kasir-table tbody td:first-child {
+      border-left: 1px solid rgba(11, 17, 30, 0.22);
+      border-top-left-radius: 18px;
+      border-bottom-left-radius: 18px;
+      padding-left: 20px;
+    }
+    .kasir-table tbody td:last-child {
+      border-right: 1px solid rgba(11, 17, 30, 0.22);
+      border-top-right-radius: 18px;
+      border-bottom-right-radius: 18px;
+      padding-right: 20px;
+    }
+
+    .kasir-checkout-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-top: 18px;
+      padding-top: 6px;
+    }
+    .kasir-total-label {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+    .kasir-total-value {
+      font-size: 30px;
+      font-weight: 800;
+      color: var(--red);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+    .kasir-pay-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .pay-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(11, 17, 30, 0.25);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pay-pill input[type="radio"] {
+      margin: 0;
+      accent-color: #2563eb;
+    }
+
+    @media (max-width: 900px) {
+      .kasir-add-grid {
+        grid-template-columns: 1fr;
+      }
+      .kasir-table thead th,
+      .kasir-table tbody td,
+      .kasir-table tbody td:first-child,
+      .kasir-table tbody td:last-child {
+        border-radius: 14px;
+      }
+    }
+  </style>
 </head>
 <body>
 <div class="app-shell">
@@ -43,7 +218,7 @@ unset($_SESSION['flash_ok'], $_SESSION['flash_error'], $_SESSION['auto_print_not
       <img src="../assets/warung-madura-logo.png" alt="Logo">
       <div>
         <strong>WARUNG MADURA</strong>
-        <div class="muted" style="color:#fecaca;">Panel Kasir</div>
+        <div class="muted">Panel Kasir</div>
       </div>
     </div>
     <div class="sidebar-section">Menu Utama</div>
@@ -54,63 +229,80 @@ unset($_SESSION['flash_ok'], $_SESSION['flash_error'], $_SESSION['auto_print_not
       <a href="pegawai.php">Pegawai</a>
     </nav>
     <div class="sidebar-footer">
-      <div class="muted" style="color:#d4d4d8;">Kasir Aktif:</div>
-      <strong><?= htmlspecialchars($_SESSION['user']['nama_lengkap'] ?? '') ?></strong>
+      <div class="muted"><?= htmlspecialchars($activeRole, ENT_QUOTES, 'UTF-8') ?></div>
+      <strong><?= htmlspecialchars($activeName, ENT_QUOTES, 'UTF-8') ?></strong>
     </div>
   </aside>
 
   <div class="main-wrap">
     <header class="topbar no-print">
-      <strong>Transaksi Kasir</strong>
+      <span class="topbar-title-pill">Transaksi Kasir</span>
       <form action="../controllers/auth.php" method="post" class="inline-form">
-        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($token, ENT_QUOTES, 'UTF-8') ?>">
         <input type="hidden" name="aksi" value="logout">
-        <button type="submit" class="btn btn-sm btn-danger">Logout</button>
+        <button type="submit" class="btn btn-sm btn-logout-pill">Logout</button>
       </form>
     </header>
 
     <main class="content">
-      <?php if ($flashOk): ?><div class="alert alert-ok"><?= htmlspecialchars($flashOk) ?></div><?php endif; ?>
-      <?php if ($flashErr): ?><div class="alert alert-error"><?= htmlspecialchars($flashErr) ?></div><?php endif; ?>
+      <?php if ($flashOk): ?>
+        <div class="alert alert-ok"><span class="alert-icon">✓</span><span><?= htmlspecialchars((string)$flashOk, ENT_QUOTES, 'UTF-8') ?></span></div>
+      <?php endif; ?>
+      <?php if ($flashErr): ?>
+        <div class="alert alert-error"><span class="alert-icon">!</span><span><?= htmlspecialchars((string)$flashErr, ENT_QUOTES, 'UTF-8') ?></span></div>
+      <?php endif; ?>
 
       <section class="card">
         <h3 style="margin-top:0;">Input Barang</h3>
-        <form action="../controllers/transaksi.php" method="post" class="grid-form no-print" id="form-cart">
-          <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
-          <input type="hidden" name="aksi" value="add">
-          <select name="barang_id" id="select-barang" required autofocus>
+
+        <form action="../controllers/transaksi.php" method="post" class="kasir-add-grid">
+          <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($token, ENT_QUOTES, 'UTF-8') ?>">
+          <input type="hidden" name="aksi" value="add_item">
+          <select name="barang_id" required>
             <option value="">-- Pilih barang --</option>
-            <?php foreach ($barangList as $b): ?>
-              <option value="<?= (int)$b['id'] ?>">
-                <?= htmlspecialchars($b['kode'] . ' - ' . $b['nama']) ?> (Stok: <?= (int)$b['stok'] ?>, Rp <?= number_format((int)$b['harga'], 0, ',', '.') ?>)
+            <?php foreach ($barangList as $brg): ?>
+              <option value="<?= (int)$brg['id'] ?>">
+                <?= htmlspecialchars((string)$brg['kode'], ENT_QUOTES, 'UTF-8') ?> - <?= htmlspecialchars((string)$brg['nama'], ENT_QUOTES, 'UTF-8') ?> (Rp <?= number_format((float)$brg['harga'], 0, ',', '.') ?> | Stok: <?= (int)$brg['stok'] ?>)
               </option>
             <?php endforeach; ?>
           </select>
-          <input type="number" name="qty" id="input-qty" min="1" value="1" placeholder="Qty" required>
+          <input type="number" name="qty" min="1" value="1" required>
           <button type="submit" class="btn btn-primary">Tambah</button>
         </form>
 
-        <table class="table">
+        <table class="table kasir-table">
           <thead>
-            <tr><th>Barang</th><th>Harga</th><th>Qty</th><th>Subtotal</th><th class="no-print">Aksi</th></tr>
+            <tr>
+              <th>Barang</th>
+              <th>Harga</th>
+              <th>Qty</th>
+              <th>Subtotal</th>
+              <th style="width:120px;">Aksi</th>
+            </tr>
           </thead>
           <tbody>
-            <?php if (!$cart): ?>
-              <tr><td colspan="5" class="muted" style="text-align:center;">Keranjang masih kosong.</td></tr>
+            <?php if (empty($cart)): ?>
+              <tr>
+                <td colspan="5" class="muted" style="text-align:center;">Keranjang masih kosong.</td>
+              </tr>
             <?php else: ?>
-              <?php foreach ($cart as $bid => $qty): ?>
-                <?php $bid = (int)$bid; if (!isset($barangMap[$bid])) continue; ?>
-                <?php $item = $barangMap[$bid]; $sub = (int)$item['harga'] * (int)$qty; $totalKeranjang += $sub; ?>
+              <?php foreach ($cart as $key => $row): ?>
+                <?php
+                  $harga = (float)($row['harga'] ?? 0);
+                  $qty   = (int)($row['qty'] ?? 0);
+                  $sub   = $harga * $qty;
+                  $itemId = (int)($row['id'] ?? $key);
+                ?>
                 <tr>
-                  <td><?= htmlspecialchars($item['nama']) ?></td>
-                  <td>Rp <?= number_format((int)$item['harga'], 0, ',', '.') ?></td>
-                  <td><?= (int)$qty ?></td>
+                  <td><?= htmlspecialchars((string)($row['nama'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                  <td>Rp <?= number_format($harga, 0, ',', '.') ?></td>
+                  <td><?= $qty ?></td>
                   <td>Rp <?= number_format($sub, 0, ',', '.') ?></td>
-                  <td class="no-print">
+                  <td>
                     <form action="../controllers/transaksi.php" method="post" class="inline-form">
-                      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
-                      <input type="hidden" name="aksi" value="remove">
-                      <input type="hidden" name="barang_id" value="<?= $bid ?>">
+                      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($token, ENT_QUOTES, 'UTF-8') ?>">
+                      <input type="hidden" name="aksi" value="remove_item">
+                      <input type="hidden" name="barang_id" value="<?= $itemId ?>">
                       <button type="submit" class="btn btn-sm btn-danger">Hapus</button>
                     </form>
                   </td>
@@ -120,83 +312,36 @@ unset($_SESSION['flash_ok'], $_SESSION['flash_error'], $_SESSION['auto_print_not
           </tbody>
         </table>
 
-        <div class="checkout-box" style="margin-top:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <form action="../controllers/transaksi.php" method="post" class="kasir-checkout-bar">
+          <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($token, ENT_QUOTES, 'UTF-8') ?>">
+          <input type="hidden" name="aksi" value="checkout">
           <div>
-            <div class="muted">Total Belanja</div>
-            <strong style="font-size:24px;color:#b91c1c;">Rp <?= number_format($totalKeranjang, 0, ',', '.') ?></strong>
+            <div class="kasir-total-label">Total Belanja</div>
+            <div class="kasir-total-value">Rp <?= number_format($totalBelanja, 0, ',', '.') ?></div>
           </div>
 
-          <form action="../controllers/transaksi.php" method="post" class="checkout-actions no-print" id="form-checkout">
-            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
-            <input type="hidden" name="aksi" value="checkout">
-
-            <div class="payment-options">
-              <label class="radio-pill">
-                <input type="radio" name="metode_bayar" value="Cash" checked>
-                <span>Cash</span>
-              </label>
-              <label class="radio-pill">
-                <input type="radio" name="metode_bayar" value="QRIS">
-                <span>QRIS</span>
-              </label>
-            </div>
-
-            <button type="submit" class="btn btn-success">Selesaikan Transaksi</button>
-          </form>
-        </div>
+          <div class="kasir-pay-group">
+            <label class="pay-pill">
+              <input type="radio" name="metode" value="Cash" checked>
+              <span>Cash</span>
+            </label>
+            <label class="pay-pill">
+              <input type="radio" name="metode" value="QRIS">
+              <span>QRIS</span>
+            </label>
+            <button type="submit" class="btn" style="background:var(--black);color:var(--white);border-color:var(--black);">
+              Selesaikan Transaksi
+            </button>
+          </div>
+        </form>
       </section>
     </main>
   </div>
 </div>
-
 <script>
-  const selBarang = document.getElementById('select-barang');
-  const inpQty = document.getElementById('input-qty');
-  const formCart = document.getElementById('form-cart');
-  const formCheckout = document.getElementById('form-checkout');
-  const hasCartItems = <?= !empty($cart) ? 'true' : 'false' ?>;
-
-  selBarang.addEventListener('change', () => {
-    if (selBarang.value !== '') {
-      inpQty.focus();
-      inpQty.select();
-    }
-  });
-
-  document.addEventListener('keydown', (e) => {
-    const active = document.activeElement;
-    const tag = active ? active.tagName : '';
-    const isTextInput = tag === 'INPUT' && active.type === 'text';
-
-    // Spasi -> otomatis tambah barang
-    if (e.code === 'Space' && !isTextInput && active !== selBarang) {
-      if (selBarang.value !== '') {
-        e.preventDefault();
-        formCart.requestSubmit();
-      }
-    }
-
-    // Enter -> selesaikan transaksi jika keranjang ada isinya
-    if (e.key === 'Enter' && active !== selBarang) {
-      if (tag === 'INPUT' && active.type === 'number' && selBarang.value !== '') {
-        return;
-      }
-      if (hasCartItems && formCheckout) {
-        e.preventDefault();
-        formCheckout.requestSubmit();
-      }
-    }
-  });
-
-  <?php if ($autoPrintNota): ?>
-  window.addEventListener('load', () => {
-    const url = 'struk.php?nota=<?= urlencode((string)$autoPrintNota) ?>';
-    const win = window.open(url, '_blank');
-    if (!win) {
-      window.location.href = url;
-    }
-  });
-  <?php endif; ?>
+  if (window.performance && performance.navigation && performance.navigation.type === 2) {
+    window.location.reload();
+  }
 </script>
 </body>
 </html>

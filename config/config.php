@@ -53,6 +53,22 @@ function require_login(): void {
     }
 }
 
+function current_user_role(): string {
+    return strtolower(trim((string)($_SESSION['user']['role'] ?? 'kasir')));
+}
+
+function is_admin(): bool {
+    return current_user_role() === 'admin';
+}
+
+function require_admin_redirect(string $redirectTo): void {
+    if (!is_admin()) {
+        $_SESSION['flash_error'] = 'Akses ditolak: hanya Admin yang boleh mengubah data ini.';
+        header('Location: ' . $redirectTo);
+        exit;
+    }
+}
+
 function fetch_usd_idr_rate(): ?float {
     $ctx = stream_context_create(['http' => ['timeout' => 3]]);
     $raw = @file_get_contents('https://api.frankfurter.app/latest?from=USD&to=IDR', false, $ctx);
