@@ -1,59 +1,44 @@
-# Warung Madura POS
+# Warung Madura
 
-Aplikasi Point of Sale (POS) berbasis PHP native dan MariaDB untuk mengelola inventaris barang, transaksi kasir (keranjang & checkout), serta riwayat transaksi Warung Madura.
+Aplikasi web kasir dan manajemen inventaris berbasis PHP Native (PDO) dan MySQL/MariaDB untuk operasional Warung Madura.
 
 ## Fitur Utama
 
-- **Kasir (`public/index.php`)**: Pemilihan barang, manajemen keranjang berbasis session, pilihan metode pembayaran (`Cash`, dll.), proses checkout, dan cetak struk.
-- **Inventaris (`public/inventaris.php`)**: Tambah barang baru, daftar barang aktif, update harga & restok (`PUT`), serta hapus/arsip barang (`DELETE`).
-- **Riwayat Transaksi (`public/riwayat.php`)**: Rekap nomor nota, kasir, metode pembayaran, total bayar, dan rincian item transaksi.
-- **Keamanan Dasar**: Proteksi CSRF token, validasi input, dan query terparameter menggunakan PDO.
+- **Kasir (`public/index.php`)**: Kelola keranjang berbasis session, pilihan metode bayar **Cash** atau **QRIS** (radio button), proses checkout atomik (`BEGIN` / `COMMIT` / `ROLLBACK`), serta pembukaan otomatis halaman struk setelah transaksi berhasil.
+- **Shortcut Keyboard Kasir**: Tekan **Spasi** untuk menambah barang ke keranjang dan **Enter** untuk menyelesaikan pembayaran.
+- **Inventaris (`public/inventaris.php`)**:
+  - Tambah barang dengan validasi kode tepat 3 angka (`001`–`999`) dan penolakan kode duplikat.
+  - **Update** data barang (kode 3 angka, nama, harga format Rupiah, dan stok langsung untuk naik/turun).
+  - **Restock** penambahan stok terpisah (`+stok`).
+  - Proteksi foreign key agar barang yang sudah tercatat di `detail_transaksi` tidak dihapus permanen.
+- **Pegawai (`public/pegawai.php`)**: Login multi-akun serta tambah, ubah, dan hapus akun kasir/admin (kredensial awal contoh: `Sugeng` / `1234`).
+- **Riwayat & Struk (`public/riwayat.php`, `public/struk.php`)**: Rekap nota transaksi, tampilan struk bersih tanpa auto-trigger `Ctrl+P`, tombol **Cetak Ulang**, dan tombol merah **Kembali ke Kasir** untuk memuat ulang halaman kasir.
+- **UI & Keamanan Dasar**: Tema merah-hitam-putih dengan watermark logo, notifikasi sukses hijau berlogo centang (`✓`), proteksi CSRF token, dan query terparameter PDO.
 
 ## Struktur Folder
 
 ```text
 tugas-pemweb/
 ├── assets/
-│   └── style.css
+│   ├── app.js
+│   ├── style.css
+│   └── warung-madura-logo.png
 ├── config/
-│   └── config.php
+│   ├── config.php
+│   └── config.php.bak
 ├── controllers/
 │   ├── auth.php
 │   ├── barang.php
+│   ├── pegawai.php
 │   └── transaksi.php
 ├── public/
 │   ├── index.php
 │   ├── inventaris.php
-│   └── riwayat.php
+│   ├── login.php
+│   ├── pegawai.php
+│   ├── riwayat.php
+│   └── struk.php
+├── .env.example
+├── .gitignore
+├── database.sql
 └── README.md
-```
-
-## Skema Database (MariaDB)
-
-Database utama: `warung_madura_pos`
-
-- `barang`: `id`, `kode_barang` (unique), `nama_barang`, `harga`, `stok`, `created_at`
-- `transaksi`: `id`, `no_nota`, `nama_kasir`, `metode_pembayaran`, `total_bayar`, `created_at`
-
-## Menjalankan di Lokal (XAMPP / LAMPP Linux)
-
-1. Clone repository:
-   ```bash
-   git clone [https://github.com/Zahid2203/tugas-pemweb.git](https://github.com/Zahid2203/tugas-pemweb.git)
-   cd tugas-pemweb
-   ```
-2. Pastikan service Apache & MariaDB pada XAMPP/LAMPP aktif, lalu buat database `warung_madura_pos` beserta tabel `barang` dan `transaksi`.
-3. Sesuaikan konfigurasi koneksi database di `config/config.php` (hindari meng-commit kredensial sensitif ke Git).
-4. Salin project ke document root LAMPP:
-   ```bash
-   sudo cp -r . /opt/lampp/htdocs/warung_madura/
-   ```
-5. Akses di browser:
-   - Kasir: `http://localhost/warung_madura/public/index.php`
-   - Inventaris: `http://localhost/warung_madura/public/inventaris.php`
-   - Riwayat: `http://localhost/warung_madura/public/riwayat.php`
-
-## Catatan Pengembangan
-
-- Setelah mengubah kode di folder kerja Git, sinkronkan ulang ke `/opt/lampp/htdocs/warung_madura/` sebelum pengujian.
-- Cek sintaks PHP dengan `/opt/lampp/bin/php -l <file.php>`.

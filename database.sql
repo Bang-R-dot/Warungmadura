@@ -1,7 +1,3 @@
-CREATE DATABASE IF NOT EXISTS warung_madura_pos
-  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE warung_madura_pos;
-
 CREATE TABLE IF NOT EXISTS users (
   id INT AUTO_INCREMENT PRIMARY KEY,
   username VARCHAR(50) NOT NULL UNIQUE,
@@ -23,11 +19,13 @@ CREATE TABLE IF NOT EXISTS barang (
 
 CREATE TABLE IF NOT EXISTS transaksi (
   id INT AUTO_INCREMENT PRIMARY KEY,
-  no_nota VARCHAR(40) NOT NULL UNIQUE,
-  kasir VARCHAR(100) NOT NULL,
+  kode_nota VARCHAR(40) NOT NULL UNIQUE,
+  kasir_id INT NULL,
+  kasir_nama VARCHAR(100) NOT NULL,
   metode_bayar ENUM('Cash', 'QRIS') NOT NULL DEFAULT 'Cash',
   total INT NOT NULL CHECK (total >= 0),
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_transaksi_kasir FOREIGN KEY (kasir_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS detail_transaksi (
@@ -41,18 +39,7 @@ CREATE TABLE IF NOT EXISTS detail_transaksi (
   CONSTRAINT fk_detail_barang FOREIGN KEY (barang_id) REFERENCES barang(id) ON DELETE RESTRICT
 );
 
-DELIMITER $$
-DROP TRIGGER IF EXISTS trg_after_insert_detail_transaksi $$
-CREATE TRIGGER trg_after_insert_detail_transaksi
-AFTER INSERT ON detail_transaksi
-FOR EACH ROW
-BEGIN
-  UPDATE barang
-  SET stok = stok - NEW.qty
-  WHERE id = NEW.barang_id;
-END $$
-DELIMITER ;
+DROP TRIGGER IF EXISTS trg_after_insert_detail_transaksi;
 
--- Seed user (ganti hash dengan hasil password_hash() di PHP saat setup)
 INSERT IGNORE INTO users (username, nama_lengkap, password_hash, role) VALUES
 ('kasir1', 'Kasir Warung', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'kasir');

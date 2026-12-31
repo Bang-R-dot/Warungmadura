@@ -41,7 +41,7 @@ if ($aksi === 'checkout') {
     }
 
     $metode = in_array($_POST['metode_bayar'] ?? 'Cash', ['Cash', 'QRIS'], true) ? $_POST['metode_bayar'] : 'Cash';
-    $kasir  = $_SESSION['user']['nama_lengkap'];
+    $kasir  = $_SESSION['user']['nama_lengkap'] ?? $_SESSION['user']['username'] ?? 'kasir1';
 
     try {
         $pdo->beginTransaction();
@@ -62,7 +62,7 @@ if ($aksi === 'checkout') {
         $ids = array_keys($cartClean);
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
 
-        $stmt = $pdo->prepare("SELECT id, nama_barang, harga, stok FROM barang WHERE id IN ($placeholders) FOR UPDATE");
+        $stmt = $pdo->prepare("SELECT id, nama, harga, stok FROM barang WHERE id IN ($placeholders) FOR UPDATE");
         $stmt->execute($ids);
         $rows = [];
         foreach ($stmt->fetchAll() as $r) {
@@ -72,10 +72,14 @@ if ($aksi === 'checkout') {
         $total = 0;
         $items = [];
         foreach ($cartClean as $bid => $qty) {
-            if (!isset($rows[$bid]) || (int)$rows[$bid]['stok'] < $qty) {
-                throw new RuntimeException('Stok tidak mencukupi untuk salah satu barang.');
+            if (!isset($rows[$bid])) {
+                unset($_SESSION['cart'][$bid]);
+                continue;
             }
-            $harga = (float)$rows[$bid]['harga'];
+            if ((int)$rows[$bid]['stok'] < $qty) {
+                throw new RuntimeException('Stok tidak mencukupi untuk ' . $rows[$bid]['nama'] . '.');
+            }
+            $harga = (int)$rows[$bid]['harga'];
             $subtotal = $harga * $qty;
             $total += $subtotal;
             $items[] = [
@@ -86,9 +90,13 @@ if ($aksi === 'checkout') {
             ];
         }
 
+        if (empty($items)) {
+            throw new RuntimeException('Keranjang kosong atau barang sudah dihapus.');
+        }
+
         $noNota = 'TRX-' . date('YmdHis') . '-' . random_int(100, 999);
         $insTrx = $pdo->prepare(
-            'INSERT INTO transaksi (no_nota, nama_kasir, metode_pembayaran, total_bayar)
+            'INSERT INTO transaksi (no_nota, kasir, metode_bayar, total)
              VALUES (:nota, :kasir, :metode, :total)'
         );
         $insTrx->execute([
@@ -129,6 +137,7 @@ if ($aksi === 'checkout') {
         $pdo->commit();
         $_SESSION['cart'] = [];
         $_SESSION['last_nota'] = $noNota;
+        $_SESSION['auto_print_nota'] = $noNota;
         $_SESSION['flash_ok'] = "Transaksi $noNota berhasil.";
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {

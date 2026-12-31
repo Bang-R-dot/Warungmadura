@@ -4,7 +4,7 @@ if (!empty($_SESSION['user'])) {
     header('Location: index.php');
     exit;
 }
-$error = $_SESSION['flash_error'] ?? null;
+$err = $_SESSION['flash_error'] ?? null;
 unset($_SESSION['flash_error']);
 ?>
 <!DOCTYPE html>
@@ -12,33 +12,33 @@ unset($_SESSION['flash_error']);
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Login - Warung Madura POS</title>
+  <title>Login Pegawai - Warung Madura</title>
   <link rel="stylesheet" href="../assets/style.css">
 </head>
-<body class="auth-page">
-  <main class="card auth-card">
-    <h1>Warung Madura POS</h1>
-    <p class="muted">Masuk untuk mengakses kasir & inventaris.</p>
+<body class="login-page">
+  <div class="login-card">
+    <img src="../assets/warung-madura-logo.png" alt="Logo Warung Madura" class="login-logo">
+    <h2 style="margin:0 0 4px;text-align:center;">Warung Madura</h2>
+    <p class="muted" style="text-align:center;margin-top:0;">Masuk menggunakan akun pegawai terdaftar</p>
 
-    <?php if ($error): ?>
-      <div class="alert alert-error"><?= htmlspecialchars($error) ?></div>
-    <?php endif; ?>
+    <?php if ($err): ?><div class="alert alert-error"><?= htmlspecialchars($err) ?></div><?php endif; ?>
 
-    <form action="../controllers/auth.php" method="post" data-validate="login">
+    <form action="../controllers/auth.php" method="post" style="display:grid;gap:12px;">
       <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
       <input type="hidden" name="aksi" value="login">
 
-      <div class="form-group">
-        <label for="username">Username</label>
-        <input id="username" name="username" type="text" required autocomplete="username">
-      </div>
-      <div class="form-group">
-        <label for="password">Password</label>
-        <input id="password" name="password" type="password" required autocomplete="current-password">
-      </div>
-      <button type="submit" class="btn btn-primary">Masuk</button>
+      <label>
+        <span class="muted">Nama</span>
+        <input type="text" name="nama" placeholder="Contoh : Sugeng" required autofocus>
+      </label>
+
+      <label>
+        <span class="muted">Password</span>
+        <input type="password" name="password" placeholder="Masukkan password" required>
+      </label>
+
+      <button type="submit" class="btn btn-primary" style="width:100%;">Masuk</button>
     </form>
-  </main>
-  <script src="../assets/app.js"></script>
+  </div>
 </body>
 </html>

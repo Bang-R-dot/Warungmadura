@@ -17,10 +17,12 @@ if (is_readable($envPath)) {
     }
 }
 
-$host = $_ENV['DB_HOST'] ?? '127.0.0.1';
+$isInfinityFree = isset($_SERVER['HTTP_HOST']) && str_contains($_SERVER['HTTP_HOST'], 'infinityfree');
+
+$host = $_ENV['DB_HOST'] ?? ($isInfinityFree ? 'sql202.infinityfree.com' : '127.0.0.1');
 $port = $_ENV['DB_PORT'] ?? '3306';
-$db   = $_ENV['DB_NAME'] ?? 'warung_madura_pos';
-$user = $_ENV['DB_USER'] ?? 'root';
+$db   = $_ENV['DB_NAME'] ?? ($isInfinityFree ? 'if0_43812201_db_warung_madura' : 'warung_madura_pos');
+$user = $_ENV['DB_USER'] ?? ($isInfinityFree ? 'if0_43812201' : 'root');
 $pass = $_ENV['DB_PASS'] ?? '';
 
 $dsn = "mysql:host={$host};port={$port};dbname={$db};charset=utf8mb4";

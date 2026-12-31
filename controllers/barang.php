@@ -10,21 +10,47 @@ verify_csrf();
 
 $method = strtoupper($_POST['_method'] ?? 'POST');
 
+$parseInt = static function ($val): ?int {
+    if ($val === null) {
+        return null;
+    }
+    $clean = preg_replace('/[^0-9-]/', '', (string)$val);
+    if ($clean === '' || $clean === '-') {
+        return null;
+    }
+    return (int)$clean;
+};
+
 try {
     if ($method === 'POST') {
-        $kode  = trim((string)($_POST['kode_barang'] ?? $_POST['kode'] ?? ''));
-        $nama  = trim((string)($_POST['nama_barang'] ?? $_POST['nama'] ?? ''));
-        $harga = filter_input(INPUT_POST, 'harga', FILTER_VALIDATE_INT);
-        $stok  = filter_input(INPUT_POST, 'stok', FILTER_VALIDATE_INT);
+        $kode  = trim((string)($_POST['kode'] ?? ''));
+        $nama  = trim((string)($_POST['nama'] ?? ''));
+        $harga = $parseInt($_POST['harga'] ?? null);
+        $stok  = $parseInt($_POST['stok'] ?? null);
 
-        if ($kode === '' || $nama === '' || $harga === false || $harga < 0 || $stok === false || $stok < 0) {
-            $_SESSION['flash_error'] = 'Input barang tidak valid.';
+        if (!preg_match('/^\d{3}$/', $kode)) {
+            $_SESSION['flash_error'] = 'Kode barang harus 3 angka (contoh: 001).';
+            header('Location: ../public/inventaris.php');
+            exit;
+        }
+
+        if ($nama === '' || $harga === null || $harga < 0 || $stok === null || $stok < 0) {
+            $_SESSION['flash_error'] = 'Nama, harga, dan stok awal wajib diisi dengan benar.';
+            header('Location: ../public/inventaris.php');
+            exit;
+        }
+
+        $cek = $pdo->prepare('SELECT id, nama FROM barang WHERE kode = :kode LIMIT 1');
+        $cek->execute(['kode' => $kode]);
+        $ada = $cek->fetch();
+        if ($ada) {
+            $_SESSION['flash_error'] = "Kode barang '$kode' sudah dipakai oleh '" . $ada['nama'] . "'. Gunakan kode lain!";
             header('Location: ../public/inventaris.php');
             exit;
         }
 
         $stmt = $pdo->prepare(
-            'INSERT INTO barang (kode_barang, nama_barang, harga, stok)
+            'INSERT INTO barang (kode, nama, harga, stok)
              VALUES (:kode, :nama, :harga, :stok)'
         );
         $stmt->execute([
@@ -40,37 +66,94 @@ try {
     }
 
     if ($method === 'PUT') {
-        $id         = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
-        $harga      = filter_input(INPUT_POST, 'harga', FILTER_VALIDATE_INT);
-        $tambahStok = filter_input(INPUT_POST, 'tambah_stok', FILTER_VALIDATE_INT);
-        $tambahStok = ($tambahStok === false || $tambahStok === null) ? 0 : $tambahStok;
+        $mode = $_POST['mode'] ?? 'update';
+        $id   = $parseInt($_POST['id'] ?? null);
 
-        if (!$id || $harga === false || $harga < 0 || $tambahStok < 0) {
-            $_SESSION['flash_error'] = 'Data update barang tidak valid.';
+        if (!$id || $id <= 0) {
+            $_SESSION['flash_error'] = 'ID barang tidak valid.';
+            header('Location: ../public/inventaris.php');
+            exit;
+        }
+
+        if ($mode === 'restock') {
+            $tambahStok = $parseInt($_POST['tambah_stok'] ?? null);
+            if ($tambahStok === null || $tambahStok <= 0) {
+                $_SESSION['flash_error'] = 'Jumlah restock minimal 1.';
+                header('Location: ../public/inventaris.php');
+                exit;
+            }
+
+            $stmt = $pdo->prepare(
+                'UPDATE barang
+                 SET stok = stok + :add_stok
+                 WHERE id = :id'
+            );
+            $stmt->execute([
+                'add_stok' => $tambahStok,
+                'id'       => $id,
+            ]);
+
+            $_SESSION['flash_ok'] = "Restock +{$tambahStok} berhasil ditambahkan.";
+            header('Location: ../public/inventaris.php');
+            exit;
+        }
+
+        $kode  = trim((string)($_POST['kode'] ?? ''));
+        $nama  = trim((string)($_POST['nama'] ?? ''));
+        $harga = $parseInt($_POST['harga'] ?? null);
+        $stok  = $parseInt($_POST['stok'] ?? null);
+
+        if (!preg_match('/^\d{3}$/', $kode)) {
+            $_SESSION['flash_error'] = 'Kode barang harus 3 angka (contoh: 001).';
+            header('Location: ../public/inventaris.php');
+            exit;
+        }
+
+        if ($nama === '' || $harga === null || $harga < 0 || $stok === null || $stok < 0) {
+            $_SESSION['flash_error'] = 'Data update tidak valid (kode, nama, harga, stok wajib diisi).';
+            header('Location: ../public/inventaris.php');
+            exit;
+        }
+
+        $cek = $pdo->prepare('SELECT id, nama FROM barang WHERE kode = :kode AND id <> :id LIMIT 1');
+        $cek->execute(['kode' => $kode, 'id' => $id]);
+        $ada = $cek->fetch();
+        if ($ada) {
+            $_SESSION['flash_error'] = "Kode barang '$kode' sudah dipakai oleh '" . $ada['nama'] . "'.";
             header('Location: ../public/inventaris.php');
             exit;
         }
 
         $stmt = $pdo->prepare(
             'UPDATE barang
-             SET harga = :harga, stok = stok + :add_stok
+             SET kode = :kode, nama = :nama, harga = :harga, stok = :stok
              WHERE id = :id'
         );
         $stmt->execute([
-            'harga'    => $harga,
-            'add_stok' => $tambahStok,
-            'id'       => $id,
+            'kode'  => $kode,
+            'nama'  => $nama,
+            'harga' => $harga,
+            'stok'  => $stok,
+            'id'    => $id,
         ]);
 
-        $_SESSION['flash_ok'] = 'Barang berhasil diperbarui.';
+        $_SESSION['flash_ok'] = "Barang [$kode] $nama berhasil diupdate (Harga: Rp " . number_format($harga, 0, ',', '.') . ", Stok: $stok).";
         header('Location: ../public/inventaris.php');
         exit;
     }
 
     if ($method === 'DELETE') {
-        $id = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
-        if (!$id) {
+        $id = $parseInt($_POST['id'] ?? null);
+        if (!$id || $id <= 0) {
             $_SESSION['flash_error'] = 'ID barang tidak valid.';
+            header('Location: ../public/inventaris.php');
+            exit;
+        }
+
+        $cekDet = $pdo->prepare('SELECT COUNT(*) FROM detail_transaksi WHERE barang_id = :id');
+        $cekDet->execute(['id' => $id]);
+        if ((int)$cekDet->fetchColumn() > 0) {
+            $_SESSION['flash_error'] = 'Barang ini sudah pernah dipakai di transaksi, jadi tidak bisa dihapus permanen demi menjaga riwayat struk.';
             header('Location: ../public/inventaris.php');
             exit;
         }
